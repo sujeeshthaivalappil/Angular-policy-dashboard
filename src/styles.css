@@ -1,0 +1,25 @@
+:root {
+  --ink: #17212f; --muted: #667085; --line: #e7eaf0; --wash: #f3f5f8; --paper: #ffffff; --bg: #f7f8fa;
+  --accent: #2463eb; --accent-dark: #1d4ed8; --danger: #b42318;
+  --serif: Georgia, 'Times New Roman', serif;
+  --sans: Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+  --active: #067647; --pending: #b54708; --expired: #475467; --cancelled: #b42318;
+  --shadow: 0 1px 2px rgba(16,24,40,.03), 0 4px 14px rgba(16,24,40,.04);
+}
+* { box-sizing: border-box; }
+body { margin:0; font-family:var(--sans); color:var(--ink); background:var(--bg); line-height:1.5; -webkit-font-smoothing:antialiased; }
+h1,h2 { margin:0 0 .5rem; line-height:1.25; letter-spacing:-.02em; }
+h1 { font-size:1.75rem; font-weight:750; } h2 { font-size:1.05rem; font-weight:700; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid #4aa3a0; outline-offset:2px; }
+.btn { font:inherit; font-weight:650; border:1px solid #d0d5dd; background:var(--paper); color:var(--ink);
+       padding:.55rem .85rem; border-radius:8px; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:.45rem; box-shadow:0 1px 2px rgba(16,24,40,.04); }
+.btn:hover { background:#f9fafb; border-color:#b9c0ca; }
+.btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+.btn.primary:hover:not(:disabled) { background:var(--accent-dark); border-color:var(--accent-dark); }
+.btn.danger { color:var(--danger); }
+.btn:disabled { opacity:.5; cursor:not-allowed; }
+.panel { background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:1.25rem; box-shadow:var(--shadow); }
+.badge { display:inline-flex; align-items:center; justify-content:center; padding:.18rem .55rem; border-radius:99px; font-size:.75rem; font-weight:700; line-height:1.4; }
+.badge.Active { color:#067647; background:#ecfdf3; } .badge.Pending { color:#b54708; background:#fffaeb; }
+.badge.Expired { color:#475467; background:#f2f4f7; } .badge.Cancelled { color:#b42318; background:#fef3f2; }
+@media (prefers-reduced-motion: no-preference) { .btn, a, tr { transition: background .15s, border-color .15s, color .15s; } }

@@ -1,0 +1,157 @@
+import { CurrencyPipe, DatePipe } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
+import { POLICY_STATUSES, POLICY_TYPES, Policy } from '../../models/policy';
+import { PolicyService } from '../../services/policy.service';
+
+type SortKey = 'policyNumber' | 'holderName' | 'type' | 'premium' | 'endDate' | 'status';
+
+@Component({
+  selector: 'app-policy-list',
+  imports: [CurrencyPipe, DatePipe, RouterLink],
+  template: `
+    <header class="page-header">
+      <div><p class="eyebrow">Policy register</p><h1>Policies</h1><p class="lead">{{ filtered().length }} records in the current view</p></div>
+      <a class="btn primary" routerLink="/policies/new">＋ New policy</a>
+    </header>
+
+    <section class="panel list-panel">
+      <div class="filters">
+        <label class="search-label">Search
+          <span class="search-box"><span>⌕</span><input type="search" placeholder="Name or policy number" [value]="query()" (input)="setQuery($any($event.target).value)" /></span>
+        </label>
+        <label>Type
+          <select (change)="setType($any($event.target).value)">
+            <option value="">All types</option>
+            @for (t of types; track t) { <option [value]="t">{{ t }}</option> }
+          </select>
+        </label>
+        <label>Status
+          <select (change)="setStatus($any($event.target).value)">
+            <option value="">All statuses</option>
+            @for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
+          </select>
+        </label>
+      </div>
+
+      <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            @for (c of columns; track c.key) {
+              <th [attr.aria-sort]="ariaSort(c.key)">
+                <button type="button" (click)="sortBy(c.key)">{{ c.label }} {{ arrow(c.key) }}</button>
+              </th>
+            }
+            <th><span class="sr">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of pageItems(); track p.id) {
+            <tr>
+              <td>{{ p.policyNumber }}</td>
+              <td>{{ p.holderName }}</td>
+              <td>{{ p.type }}</td>
+              <td class="num">{{ p.premium | currency: 'INR' : 'symbol' : '1.0-0' }}</td>
+              <td>{{ p.endDate | date: 'd MMM y' }}</td>
+              <td><span class="badge" [class]="'badge ' + p.status">{{ p.status }}</span></td>
+              <td class="actions">
+                <a [routerLink]="['/policies', p.id, 'edit']">Edit</a>
+                <button type="button" class="link-danger" (click)="remove(p)">Delete</button>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="7" class="empty">No policies match these filters. Clear the search or choose another type.</td></tr>
+          }
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <div class="pager">
+      <span>{{ filtered().length }} {{ filtered().length === 1 ? 'policy' : 'policies' }}</span>
+      <span>
+        <button class="btn pager-btn" (click)="page.set(page() - 1)" [disabled]="page() === 1">‹</button>
+        <span class="page-number">{{ page() }} / {{ pageCount() }}</span>
+        <button class="btn pager-btn" (click)="page.set(page() + 1)" [disabled]="page() === pageCount()">›</button>
+      </span>
+    </div>
+  `,
+  styles: `
+    .page-header { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; margin-bottom:1.25rem; }
+    .eyebrow { margin:0 0 .25rem; color:#98a2b3; font-size:.68rem; font-weight:800; text-transform:uppercase; letter-spacing:.08em; }
+    .lead { color: var(--muted); margin:.25rem 0 0; font-size:.82rem; }
+    .list-panel { padding:0; overflow:hidden; }
+    .filters { display:flex; align-items:flex-end; gap:.75rem; padding:1rem; border-bottom:1px solid var(--line); }
+    label { display:grid; gap:.35rem; font-size:.72rem; color:var(--muted); font-weight:700; }
+    input, select { font:inherit; padding:.55rem .65rem; border:1px solid #d0d5dd; border-radius:7px; background:#fff; min-width:9.5rem; color:var(--ink); }
+    .search-label { flex:1; max-width:320px; }.search-box { position:relative; }.search-box > span { position:absolute; left:.65rem; top:.42rem; color:#98a2b3; }
+    .search-box input { width:100%; padding-left:1.8rem; }
+    .table-wrap { overflow-x:auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; }
+    th, td { text-align:left; padding:.72rem .9rem; border-bottom:1px solid var(--line); font-size:.82rem; }
+    th { background:#fcfcfd; color:#667085; font-size:.72rem; }
+    th button { all:unset; cursor:pointer; font-weight:750; color:#667085; }
+    th button:focus-visible { outline: 3px solid #4aa3a0; }
+    tbody tr:last-child td { border-bottom:0; } tbody tr:hover { background:#fafbfc; }
+    .num { font-variant-numeric: tabular-nums; }
+    .actions { white-space:nowrap; }.actions a { color:#175cd3; text-decoration:none; font-weight:700; }.actions a:hover { text-decoration:underline; }
+    .link-danger { all:unset; cursor:pointer; color:var(--danger); margin-left:.8rem; font-size:.82rem; }
+    .empty { text-align:center; color:var(--muted); padding:2.5rem; }
+    .pager { display:flex; justify-content:space-between; align-items:center; margin-top:.75rem; color:var(--muted); font-size:.78rem; }
+    .pager > span:last-child { display:flex; align-items:center; gap:.35rem; }.pager-btn { width:34px; height:34px; padding:0; }.page-number { min-width:48px; text-align:center; color:var(--ink); font-weight:700; }
+    .sr { position: absolute; left: -9999px; }
+    @media (max-width: 560px) { .page-header { align-items:end; }.page-header .btn { font-size:0; width:42px; height:42px; }.filters { align-items:stretch; flex-wrap:wrap; }.search-label { flex-basis:100%; max-width:none; }.filters label:not(.search-label) { flex:1; }.filters select { width:100%; min-width:0; } }
+  `,
+})
+export class PolicyListComponent {
+  private service = inject(PolicyService);
+  private policies = toSignal(this.service.policies$, { initialValue: [] as Policy[] });
+
+  readonly types = POLICY_TYPES;
+  readonly statuses = POLICY_STATUSES;
+  readonly pageSize = 8;
+  readonly columns: { key: SortKey; label: string }[] = [
+    { key: 'policyNumber', label: 'Policy' }, { key: 'holderName', label: 'Holder' }, { key: 'type', label: 'Type' },
+    { key: 'premium', label: 'Premium' }, { key: 'endDate', label: 'Ends' }, { key: 'status', label: 'Status' },
+  ];
+
+  query = signal('');
+  type = signal('');
+  status = signal('');
+  sortKey = signal<SortKey>('endDate');
+  sortDir = signal<'asc' | 'desc'>('asc');
+  page = signal(1);
+
+  filtered = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    const key = this.sortKey();
+    const dir = this.sortDir() === 'asc' ? 1 : -1;
+    return this.policies()
+      .filter((p) => !q || p.holderName.toLowerCase().includes(q) || p.policyNumber.toLowerCase().includes(q))
+      .filter((p) => !this.type() || p.type === this.type())
+      .filter((p) => !this.status() || p.status === this.status())
+      .sort((a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0) * dir);
+  });
+  pageCount = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize)));
+  pageItems = computed(() => {
+    const start = (Math.min(this.page(), this.pageCount()) - 1) * this.pageSize;
+    return this.filtered().slice(start, start + this.pageSize);
+  });
+
+  setQuery(v: string) { this.query.set(v); this.page.set(1); }
+  setType(v: string) { this.type.set(v); this.page.set(1); }
+  setStatus(v: string) { this.status.set(v); this.page.set(1); }
+
+  sortBy(key: SortKey) {
+    if (this.sortKey() === key) this.sortDir.update((d) => (d === 'asc' ? 'desc' : 'asc'));
+    else { this.sortKey.set(key); this.sortDir.set('asc'); }
+  }
+  arrow(key: SortKey) { return this.sortKey() === key ? (this.sortDir() === 'asc' ? '▲' : '▼') : ''; }
+  ariaSort(key: SortKey) { return this.sortKey() === key ? (this.sortDir() === 'asc' ? 'ascending' : 'descending') : 'none'; }
+
+  remove(p: Policy) {
+    if (confirm(`Delete policy ${p.policyNumber} for ${p.holderName}?`)) this.service.remove(p.id);
+  }
+}
