@@ -15,7 +15,9 @@ import { PolicyService } from '../../services/policy.service';
         <h1>Good morning, Admin</h1>
         <p class="lead">{{ expiring().length }} active {{ expiring().length === 1 ? 'policy needs' : 'policies need' }} attention in the next 60 days.</p>
       </div>
-      <a class="btn primary" routerLink="/policies/new">＋ New policy</a>
+      <a class="btn primary" routerLink="/policies/new" aria-label="New policy">
+        <span aria-hidden="true">＋</span><span class="btn-label">New policy</span>
+      </a>
     </header>
 
     <section class="kpis" aria-label="Policy summary">
@@ -107,7 +109,7 @@ import { PolicyService } from '../../services/policy.service';
     .fill { display:block; height:100%; border-radius:99px; }
     .muted { color: var(--muted); }
     @media (max-width: 1000px) { .kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }.dashboard-grid { grid-template-columns:1fr; } }
-    @media (max-width: 560px) { .page-header { align-items:end; }.page-header .btn { font-size:0; width:42px; height:42px; }.kpis { gap:.5rem; }.kpi { padding:.85rem; }.kpi strong { font-size:1.1rem; }.renewal-row { grid-template-columns:38px minmax(0,1fr) 16px; }.end-date { display:none; } }
+    @media (max-width: 560px) { .page-header { align-items:end; }.page-header .btn { width:42px; height:42px; padding:0; font-size:1.2rem; flex:none; }.btn-label { display:none; }.kpis { gap:.5rem; }.kpi { padding:.85rem; }.kpi strong { font-size:1.1rem; }.renewal-row { grid-template-columns:38px minmax(0,1fr) 16px; }.end-date { display:none; } }
   `,
 })
 export class DashboardComponent {

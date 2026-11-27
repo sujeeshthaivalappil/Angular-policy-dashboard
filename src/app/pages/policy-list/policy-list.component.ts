@@ -13,7 +13,9 @@ type SortKey = 'policyNumber' | 'holderName' | 'type' | 'premium' | 'endDate' | 
   template: `
     <header class="page-header">
       <div><p class="eyebrow">Policy register</p><h1>Policies</h1><p class="lead">{{ filtered().length }} records in the current view</p></div>
-      <a class="btn primary" routerLink="/policies/new">＋ New policy</a>
+      <a class="btn primary" routerLink="/policies/new" aria-label="New policy">
+        <span aria-hidden="true">＋</span><span class="btn-label">New policy</span>
+      </a>
     </header>
 
     <section class="panel list-panel">
@@ -50,12 +52,12 @@ type SortKey = 'policyNumber' | 'holderName' | 'type' | 'premium' | 'endDate' | 
         <tbody>
           @for (p of pageItems(); track p.id) {
             <tr>
-              <td>{{ p.policyNumber }}</td>
-              <td>{{ p.holderName }}</td>
-              <td>{{ p.type }}</td>
-              <td class="num">{{ p.premium | currency: 'INR' : 'symbol' : '1.0-0' }}</td>
-              <td>{{ p.endDate | date: 'd MMM y' }}</td>
-              <td><span class="badge" [class]="'badge ' + p.status">{{ p.status }}</span></td>
+              <td data-label="Policy">{{ p.policyNumber }}</td>
+              <td data-label="Holder">{{ p.holderName }}</td>
+              <td data-label="Type">{{ p.type }}</td>
+              <td class="num" data-label="Premium">{{ p.premium | currency: 'INR' : 'symbol' : '1.0-0' }}</td>
+              <td data-label="Ends">{{ p.endDate | date: 'd MMM y' }}</td>
+              <td data-label="Status"><span class="badge" [class]="'badge ' + p.status">{{ p.status }}</span></td>
               <td class="actions">
                 <a [routerLink]="['/policies', p.id, 'edit']">Edit</a>
                 <button type="button" class="link-danger" (click)="remove(p)">Delete</button>
@@ -102,7 +104,25 @@ type SortKey = 'policyNumber' | 'holderName' | 'type' | 'premium' | 'endDate' | 
     .pager { display:flex; justify-content:space-between; align-items:center; margin-top:.75rem; color:var(--muted); font-size:.78rem; }
     .pager > span:last-child { display:flex; align-items:center; gap:.35rem; }.pager-btn { width:34px; height:34px; padding:0; }.page-number { min-width:48px; text-align:center; color:var(--ink); font-weight:700; }
     .sr { position: absolute; left: -9999px; }
-    @media (max-width: 560px) { .page-header { align-items:end; }.page-header .btn { font-size:0; width:42px; height:42px; }.filters { align-items:stretch; flex-wrap:wrap; }.search-label { flex-basis:100%; max-width:none; }.filters label:not(.search-label) { flex:1; }.filters select { width:100%; min-width:0; } }
+    @media (max-width: 560px) {
+      .page-header { align-items:end; }
+      .page-header .btn { width:42px; height:42px; padding:0; font-size:1.2rem; flex:none; }
+      .btn-label { display:none; }
+      .filters { align-items:stretch; flex-wrap:wrap; }
+      .search-label { flex-basis:100%; max-width:none; }
+      .filters label:not(.search-label) { flex:1; }
+      .filters select { width:100%; min-width:0; }
+      .table-wrap { overflow:visible; }
+      table { display:block; min-width:0; }
+      thead { display:none; }
+      tbody { display:grid; gap:.65rem; padding:.75rem; }
+      tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; padding:.85rem; border:1px solid var(--line); border-radius:8px; }
+      td { display:grid; gap:.15rem; min-width:0; padding:0; border:0; overflow-wrap:anywhere; }
+      td::before { content:attr(data-label); color:var(--muted); font-size:.68rem; font-weight:700; }
+      .actions { grid-column:1 / -1; display:flex; gap:.85rem; padding-top:.55rem; border-top:1px solid var(--line); }
+      .link-danger { margin-left:0; }
+      .empty { grid-column:1 / -1; text-align:center; }
+    }
   `,
 })
 export class PolicyListComponent {
