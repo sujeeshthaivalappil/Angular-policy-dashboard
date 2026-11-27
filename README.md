@@ -4,7 +4,10 @@ An Angular 19 + TypeScript app for managing insurance policies: spot upcoming re
 
 **Live demo:** https://sujeeshthaivalappil.github.io/Angular-policy-dashboard/
 
-![Overview page](docs/overview.png)
+<img width="1913" height="1083" alt="image" src="https://github.com/user-attachments/assets/a7894b49-b9fd-40f7-a69f-c2d4b21b3b10" />
+<img width="527" height="851" alt="image" src="https://github.com/user-attachments/assets/e3017393-39b2-42bb-8899-1d319f1ba57b" />
+
+
 
 ## Why I built it
 
