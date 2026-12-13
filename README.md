@@ -1,6 +1,6 @@
 # Policy Desk — Insurance Policy Dashboard
 
-An Angular 19 + TypeScript app for managing insurance policies: spot upcoming renewals, search and sort the policy book, and add or edit policies with validated forms.
+An Angular 19 + TypeScript app for managing insurance policies: track renewal status, visualize premiums and renewals, search and sort the policy book, and add or edit policies with validated forms.
 
 **Live demo:** https://sujeeshthaivalappil.github.io/Angular-policy-dashboard/
 
@@ -15,8 +15,10 @@ I work on insurance-domain web applications, where renewals, premiums and policy
 
 ## Features
 
-- **Overview:** policies ending in the next 60 days, active premium, pending approvals, and premium by policy type
-- **Policy list:** search by holder or policy number, filter by type and status, sortable columns, and pagination
+- **Overview:** policies ending in the next 60 days, active premium, renewal bucket summaries, and premium by policy type
+- **Charts:** premium by policy type and renewal counts for the next six months, with live updates and accessible summaries
+- **Renewal workflow:** automatic Active / Due / Lapsed status, 30/60/90-day renewal buckets, query-param status filtering, and an in-page Mark as renewed confirmation
+- **Policy list:** search by holder or policy number, filter by type and status, sortable columns, pagination, and renewal countdowns
 - **Create / edit policy:** reactive forms with validation, including policy number format, end date after start date, and sum insured at least the premium
 - **Delete policy** with a confirmation prompt
 - **Responsive layout** that works on desktop and mobile
@@ -30,7 +32,8 @@ I work on insurance-domain web applications, where renewals, premiums and policy
 | --- | --- |
 | Framework | Angular 19 (standalone components, new control flow) |
 | Language | TypeScript (strict mode) |
-| State and data | RxJS (`BehaviorSubject`), Angular signals, `HttpClient` |
+| State and data | Angular Signals (`PolicyStore`), RxJS for HTTP loading, `HttpClient` |
+| Charts | ng2-charts and Chart.js |
 | Forms | Reactive Forms with custom cross-field validators |
 | Routing | Angular Router with lazy-loaded pages |
 | Testing | Jasmine / Karma |
@@ -38,9 +41,11 @@ I work on insurance-domain web applications, where renewals, premiums and policy
 
 ## How it works
 
-- `PolicyService` loads seed data from `public/data/policies.json` over `HttpClient`, then keeps all changes in memory. It acts as a mock API, so changes reset when the page is refreshed.
-- The list page uses signals and `computed()` for filtering, sorting and pagination.
+- `PolicyService` loads seed data from `public/data/policies.json` over `HttpClient`; the root-provided `PolicyStore` owns the policy list and filter/sort/page signals.
+- `PolicyStore` derives filtered, sorted and paged policies, premium summaries, renewal buckets and chart data with computed signals. Components read these signals directly, so edits and renewals update the dashboard immediately.
+- Renewal status is recalculated from each policy's renewal date when data is loaded or changed; Renewed is retained as a manually selected workflow status.
 - Each page (overview, list, form) is lazy-loaded, so the initial bundle stays small.
+- Chart.js registration is scoped to the lazy dashboard route, keeping chart code out of the initial bundle.
 - The edit page reads the `:id` route parameter through router input binding.
 
 ## Run locally
@@ -75,7 +80,7 @@ npx angular-cli-ghpages --dir=dist/policy-dashboard/browser
 ```
 src/app/
   models/      Policy types and constants
-  services/    PolicyService (HTTP load + in-memory store) and its tests
+  services/    PolicyService (seed loader), PolicyStore (signals + derived state) and tests
   pages/
     dashboard/     Overview page
     policy-list/   Search, filter, sort, pagination
@@ -85,13 +90,13 @@ public/data/       policies.json seed data
 
 ## Testing
 
-Unit tests cover the policy service (add, remove, renewals window) and the form validators (date order, cover versus premium).
+Unit tests cover PolicyStore calculations and CRUD, chart data mapping, renewal status boundaries, and form validators (date order, cover versus premium, and future renewal dates).
 
 ## What I'd add next
 
 - A real backend (Spring Boot or Node/Express) in place of the JSON file
 - Login with a route guard
-- CSV export and a premium chart on the overview page
+- CSV export
 - End-to-end tests
 - A GitHub Actions workflow to test and deploy on every push
 

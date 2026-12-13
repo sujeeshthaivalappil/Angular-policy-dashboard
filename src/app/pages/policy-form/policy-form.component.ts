@@ -1,9 +1,9 @@
-import { Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { take } from 'rxjs';
 import { POLICY_STATUSES, POLICY_TYPES } from '../../models/policy';
-import { PolicyService } from '../../services/policy.service';
+import { PolicyStore } from '../../services/policy.store';
 
 /** End date must fall after the start date. */
 export function dateOrder(group: AbstractControl): ValidationErrors | null {
@@ -17,6 +17,16 @@ export function coverAtLeastPremium(group: AbstractControl): ValidationErrors | 
   const premium = Number(group.get('premium')?.value);
   const cover = Number(group.get('sumInsured')?.value);
   return premium && cover && cover < premium ? { coverLow: true } : null;
+}
+
+/** A manually renewed policy must have a renewal date after today. */
+export function renewedDateInFuture(group: AbstractControl, today = new Date()): ValidationErrors | null {
+  const status = group.get('status')?.value;
+  const renewalDate = group.get('endDate')?.value;
+  const todayValue = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  return status === 'Renewed' && renewalDate && renewalDate <= todayValue
+    ? { renewedDateFuture: true }
+    : null;
 }
 
 @Component({
@@ -69,12 +79,13 @@ export function coverAtLeastPremium(group: AbstractControl): ValidationErrors | 
             <input type="date" formControlName="startDate" />
             @if (show('startDate')) { <small class="err">Choose a start date.</small> }
           </label>
-          <label>End date
+          <label>Renewal date
             <input type="date" formControlName="endDate" />
-            @if (show('endDate')) { <small class="err">Choose an end date.</small> }
+            @if (show('endDate')) { <small class="err">Choose a renewal date.</small> }
           </label>
         </div>
         @if (form.errors?.['dateOrder']) { <small class="err form-error">End date must be after the start date.</small> }
+        @if (form.errors?.['renewedDateFuture']) { <small class="err form-error">A renewed policy needs a renewal date in the future.</small> }
       </section>
 
       <div class="form-actions">
@@ -97,10 +108,11 @@ export function coverAtLeastPremium(group: AbstractControl): ValidationErrors | 
     .form-actions { display:flex; justify-content:flex-end; gap:.65rem; padding-top:.35rem; }
     @media (max-width:560px) { .form-grid { grid-template-columns:1fr; }.form-actions { position:sticky; bottom:0; background:var(--bg); padding:.75rem 0; }.form-actions .btn { flex:1; } }
   `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PolicyFormComponent {
   private fb = inject(FormBuilder);
-  private service = inject(PolicyService);
+  private store = inject(PolicyStore);
   private router = inject(Router);
 
   /** Bound from the :id route param (withComponentInputBinding). */
@@ -113,13 +125,13 @@ export class PolicyFormComponent {
       policyNumber: ['', [Validators.required, Validators.pattern(/^POL-\d{5}$/)]],
       holderName: ['', [Validators.required, Validators.minLength(3)]],
       type: [POLICY_TYPES[0], Validators.required],
-      status: [POLICY_STATUSES[1], Validators.required],
+      status: [POLICY_STATUSES[0], Validators.required],
       premium: [0, [Validators.required, Validators.min(1)]],
       sumInsured: [0, [Validators.required, Validators.min(1)]],
       startDate: ['', Validators.required],
       endDate: ['', Validators.required],
     },
-    { validators: [dateOrder, coverAtLeastPremium] },
+    { validators: [dateOrder, coverAtLeastPremium, renewedDateInFuture] },
   );
 
   get editing() { return !!this.id(); }
@@ -127,8 +139,8 @@ export class PolicyFormComponent {
   ngOnInit() {
     if (!this.id()) return;
     // load() makes deep links (/policies/3/edit) work on a fresh page load.
-    this.service.load().pipe(take(1)).subscribe(() => {
-      const existing = this.service.getById(Number(this.id()));
+    this.store.load().pipe(take(1)).subscribe(() => {
+      const existing = this.store.getById(Number(this.id()));
       if (existing) {
         const { id, ...rest } = existing;
         this.form.setValue(rest);
@@ -147,8 +159,8 @@ export class PolicyFormComponent {
       return;
     }
     const value = this.form.getRawValue();
-    if (this.editing) this.service.update(Number(this.id()), value);
-    else this.service.add(value);
+    if (this.editing) this.store.updatePolicy(Number(this.id()), value);
+    else this.store.addPolicy(value);
     this.router.navigate(['/policies']);
   }
 }

@@ -1,6 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { PolicyService } from './services/policy.service';
+import { PolicyStore } from './services/policy.store';
 import { AuthService } from './services/auth.service';
 
 @Component({
@@ -81,7 +81,7 @@ export class AppComponent {
 
   constructor() {
     // Load seed data once for the whole app.
-    inject(PolicyService).load().subscribe();
+    inject(PolicyStore).load().subscribe();
   }
 
   isLoginPage(): boolean {

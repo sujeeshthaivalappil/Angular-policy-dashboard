@@ -1,18 +1,22 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
-import { POLICY_STATUSES, POLICY_TYPES, Policy } from '../../models/policy';
-import { PolicyService } from '../../services/policy.service';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { daysUntilRenewal, POLICY_STATUSES, POLICY_TYPES, Policy, PolicyStatus } from '../../models/policy';
+import { PolicyStore } from '../../services/policy.store';
 
 type SortKey = 'policyNumber' | 'holderName' | 'type' | 'premium' | 'endDate' | 'status';
+
+function isPolicyStatus(value: string): value is PolicyStatus {
+  return POLICY_STATUSES.some((status) => status === value);
+}
 
 @Component({
   selector: 'app-policy-list',
   imports: [CurrencyPipe, DatePipe, RouterLink],
   template: `
     <header class="page-header">
-      <div><p class="eyebrow">Policy register</p><h1>Policies</h1><p class="lead">{{ filtered().length }} records in the current view</p></div>
+      <div><p class="eyebrow">Policy register</p><h1>Policies</h1><p class="lead">{{ store.filteredPolicies().length }} records in the current view</p></div>
       <a class="btn primary" routerLink="/policies/new" aria-label="New policy">
         <span aria-hidden="true">＋</span><span class="btn-label">New policy</span>
       </a>
@@ -21,20 +25,26 @@ type SortKey = 'policyNumber' | 'holderName' | 'type' | 'premium' | 'endDate' | 
     <section class="panel list-panel">
       <div class="filters">
         <label class="search-label">Search
-          <span class="search-box"><span>⌕</span><input type="search" placeholder="Name or policy number" [value]="query()" (input)="setQuery($any($event.target).value)" /></span>
+          <span class="search-box"><span>⌕</span><input type="search" placeholder="Name or policy number" [value]="store.query()" (input)="setQuery($event)" /></span>
         </label>
         <label>Type
-          <select (change)="setType($any($event.target).value)">
+          <select [value]="store.typeFilter()" (change)="setType($event)">
             <option value="">All types</option>
             @for (t of types; track t) { <option [value]="t">{{ t }}</option> }
           </select>
         </label>
         <label>Status
-          <select (change)="setStatus($any($event.target).value)">
+          <select [value]="store.statusFilter()" (change)="setStatus($event)">
             <option value="">All statuses</option>
             @for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
           </select>
         </label>
+        @if (store.renewalWindow()) {
+          <div class="window-filter">
+            <span>Renewal bucket: {{ renewalBucketLabel() }}</span>
+            <button type="button" (click)="store.setFilter({ renewalWindow: null })">Clear</button>
+          </div>
+        }
       </div>
 
       <div class="table-wrap">
@@ -50,17 +60,31 @@ type SortKey = 'policyNumber' | 'holderName' | 'type' | 'premium' | 'endDate' | 
           </tr>
         </thead>
         <tbody>
-          @for (p of pageItems(); track p.id) {
+          @for (p of store.pagedPolicies(); track p.id) {
             <tr>
               <td data-label="Policy">{{ p.policyNumber }}</td>
               <td data-label="Holder">{{ p.holderName }}</td>
               <td data-label="Type">{{ p.type }}</td>
               <td class="num" data-label="Premium">{{ p.premium | currency: 'INR' : 'symbol' : '1.0-0' }}</td>
-              <td data-label="Ends">{{ p.endDate | date: 'd MMM y' }}</td>
+              <td data-label="Renewal">
+                {{ p.endDate | date: 'd MMM y' }}
+                @if (p.status !== 'Lapsed' && p.status !== 'Renewed' && renewalDays(p.endDate) <= 90) {
+                  <small class="renewal-countdown">Renews in {{ renewalDays(p.endDate) }} days</small>
+                }
+              </td>
               <td data-label="Status"><span class="badge" [class]="'badge ' + p.status">{{ p.status }}</span></td>
               <td class="actions">
                 <a [routerLink]="['/policies', p.id, 'edit']">Edit</a>
                 <button type="button" class="link-danger" (click)="remove(p)">Delete</button>
+                @if (confirmingRenewalId() === p.id) {
+                  <div class="renew-confirm" role="group" [attr.aria-label]="'Confirm renewal for ' + p.policyNumber">
+                    <span>Extend the renewal date by one year?</span>
+                    <button type="button" (click)="confirmRenewal(p)">Confirm</button>
+                    <button type="button" (click)="confirmingRenewalId.set(null)">Cancel</button>
+                  </div>
+                } @else if (p.status !== 'Renewed') {
+                  <button type="button" class="link-renew" (click)="confirmingRenewalId.set(p.id)">Mark as renewed</button>
+                }
               </td>
             </tr>
           } @empty {
@@ -72,11 +96,11 @@ type SortKey = 'policyNumber' | 'holderName' | 'type' | 'premium' | 'endDate' | 
     </section>
 
     <div class="pager">
-      <span>{{ filtered().length }} {{ filtered().length === 1 ? 'policy' : 'policies' }}</span>
+      <span>{{ store.filteredPolicies().length }} {{ store.filteredPolicies().length === 1 ? 'policy' : 'policies' }}</span>
       <span>
-        <button class="btn pager-btn" (click)="page.set(page() - 1)" [disabled]="page() === 1">‹</button>
-        <span class="page-number">{{ page() }} / {{ pageCount() }}</span>
-        <button class="btn pager-btn" (click)="page.set(page() + 1)" [disabled]="page() === pageCount()">›</button>
+        <button class="btn pager-btn" (click)="store.setPage(store.page() - 1)" [disabled]="store.page() === 1">‹</button>
+        <span class="page-number">{{ store.page() }} / {{ store.pageCount() }}</span>
+        <button class="btn pager-btn" (click)="store.setPage(store.page() + 1)" [disabled]="store.page() === store.pageCount()">›</button>
       </span>
     </div>
   `,
@@ -90,6 +114,8 @@ type SortKey = 'policyNumber' | 'holderName' | 'type' | 'premium' | 'endDate' | 
     input, select { font:inherit; padding:.55rem .65rem; border:1px solid #d0d5dd; border-radius:7px; background:#fff; min-width:9.5rem; color:var(--ink); }
     .search-label { flex:1; max-width:320px; }.search-box { position:relative; }.search-box > span { position:absolute; left:.65rem; top:.42rem; color:#98a2b3; }
     .search-box input { width:100%; padding-left:1.8rem; }
+    .window-filter { display:flex; align-items:center; gap:.45rem; color:var(--muted); font-size:.72rem; }
+    .window-filter button { border:0; background:transparent; color:#175cd3; cursor:pointer; font:inherit; font-weight:700; padding:.25rem; }
     .table-wrap { overflow-x:auto; }
     table { width: 100%; border-collapse: collapse; min-width: 760px; }
     th, td { text-align:left; padding:.72rem .9rem; border-bottom:1px solid var(--line); font-size:.82rem; }
@@ -100,6 +126,11 @@ type SortKey = 'policyNumber' | 'holderName' | 'type' | 'premium' | 'endDate' | 
     .num { font-variant-numeric: tabular-nums; }
     .actions { white-space:nowrap; }.actions a { color:#175cd3; text-decoration:none; font-weight:700; }.actions a:hover { text-decoration:underline; }
     .link-danger { all:unset; cursor:pointer; color:var(--danger); margin-left:.8rem; font-size:.82rem; }
+    .link-renew { all:unset; cursor:pointer; color:#067647; margin-left:.8rem; font-size:.82rem; font-weight:650; }
+    .renewal-countdown { display:block; color:#b54708; font-size:.68rem; font-weight:650; }
+    .renew-confirm { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-top:.5rem; white-space:normal; }
+    .renew-confirm span { flex-basis:100%; color:var(--muted); font-size:.7rem; }
+    .renew-confirm button { border:0; background:transparent; color:#175cd3; cursor:pointer; font:inherit; font-size:.75rem; font-weight:700; padding:0; }
     .empty { text-align:center; color:var(--muted); padding:2.5rem; }
     .pager { display:flex; justify-content:space-between; align-items:center; margin-top:.75rem; color:var(--muted); font-size:.78rem; }
     .pager > span:last-child { display:flex; align-items:center; gap:.35rem; }.pager-btn { width:34px; height:34px; padding:0; }.page-number { min-width:48px; text-align:center; color:var(--ink); font-weight:700; }
@@ -120,58 +151,74 @@ type SortKey = 'policyNumber' | 'holderName' | 'type' | 'premium' | 'endDate' | 
       td { display:grid; gap:.15rem; min-width:0; padding:0; border:0; overflow-wrap:anywhere; }
       td::before { content:attr(data-label); color:var(--muted); font-size:.68rem; font-weight:700; }
       .actions { grid-column:1 / -1; display:flex; gap:.85rem; padding-top:.55rem; border-top:1px solid var(--line); }
-      .link-danger { margin-left:0; }
+      .link-danger, .link-renew { margin-left:0; }
       .empty { grid-column:1 / -1; text-align:center; }
     }
   `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PolicyListComponent {
-  private service = inject(PolicyService);
-  private policies = toSignal(this.service.policies$, { initialValue: [] as Policy[] });
+  readonly store = inject(PolicyStore);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  readonly confirmingRenewalId = signal<number | null>(null);
 
   readonly types = POLICY_TYPES;
   readonly statuses = POLICY_STATUSES;
-  readonly pageSize = 8;
   readonly columns: { key: SortKey; label: string }[] = [
     { key: 'policyNumber', label: 'Policy' }, { key: 'holderName', label: 'Holder' }, { key: 'type', label: 'Type' },
-    { key: 'premium', label: 'Premium' }, { key: 'endDate', label: 'Ends' }, { key: 'status', label: 'Status' },
+    { key: 'premium', label: 'Premium' }, { key: 'endDate', label: 'Renewal' }, { key: 'status', label: 'Status' },
   ];
 
-  query = signal('');
-  type = signal('');
-  status = signal('');
-  sortKey = signal<SortKey>('endDate');
-  sortDir = signal<'asc' | 'desc'>('asc');
-  page = signal(1);
+  constructor() {
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const value = params.get('status') ?? '';
+      const status = isPolicyStatus(value) ? value : '';
+      if (this.store.statusFilter() !== status) {
+        this.store.setFilter({ status, renewalWindow: null });
+      }
+    });
+  }
 
-  filtered = computed(() => {
-    const q = this.query().trim().toLowerCase();
-    const key = this.sortKey();
-    const dir = this.sortDir() === 'asc' ? 1 : -1;
-    return this.policies()
-      .filter((p) => !q || p.holderName.toLowerCase().includes(q) || p.policyNumber.toLowerCase().includes(q))
-      .filter((p) => !this.type() || p.type === this.type())
-      .filter((p) => !this.status() || p.status === this.status())
-      .sort((a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0) * dir);
-  });
-  pageCount = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize)));
-  pageItems = computed(() => {
-    const start = (Math.min(this.page(), this.pageCount()) - 1) * this.pageSize;
-    return this.filtered().slice(start, start + this.pageSize);
-  });
-
-  setQuery(v: string) { this.query.set(v); this.page.set(1); }
-  setType(v: string) { this.type.set(v); this.page.set(1); }
-  setStatus(v: string) { this.status.set(v); this.page.set(1); }
+  setQuery(event: Event) {
+    this.store.setFilter({ query: (event.target as HTMLInputElement).value });
+  }
+  setType(event: Event) {
+    this.store.setFilter({ type: (event.target as HTMLSelectElement).value });
+  }
+  setStatus(event: Event) {
+    const value = (event.target as HTMLSelectElement).value;
+    const status = isPolicyStatus(value) ? value : '';
+    this.store.setFilter({ status, renewalWindow: null });
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { status: status || null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
 
   sortBy(key: SortKey) {
-    if (this.sortKey() === key) this.sortDir.update((d) => (d === 'asc' ? 'desc' : 'asc'));
-    else { this.sortKey.set(key); this.sortDir.set('asc'); }
+    this.store.setSort(key);
   }
-  arrow(key: SortKey) { return this.sortKey() === key ? (this.sortDir() === 'asc' ? '▲' : '▼') : ''; }
-  ariaSort(key: SortKey) { return this.sortKey() === key ? (this.sortDir() === 'asc' ? 'ascending' : 'descending') : 'none'; }
+  arrow(key: SortKey) { return this.store.sortKey() === key ? (this.store.sortDirection() === 'asc' ? '▲' : '▼') : ''; }
+  ariaSort(key: SortKey) { return this.store.sortKey() === key ? (this.store.sortDirection() === 'asc' ? 'ascending' : 'descending') : 'none'; }
 
   remove(p: Policy) {
-    if (confirm(`Delete policy ${p.policyNumber} for ${p.holderName}?`)) this.service.remove(p.id);
+    if (confirm(`Delete policy ${p.policyNumber} for ${p.holderName}?`)) this.store.deletePolicy(p.id);
+  }
+
+  renewalDays(endDate: string): number {
+    return daysUntilRenewal(endDate);
+  }
+
+  renewalBucketLabel(): string {
+    const window = this.store.renewalWindow();
+    return window === 30 ? '0-30 days' : window === 60 ? '31-60 days' : '61-90 days';
+  }
+
+  confirmRenewal(policy: Policy): void {
+    this.store.markAsRenewed(policy.id);
+    this.confirmingRenewalId.set(null);
   }
 }

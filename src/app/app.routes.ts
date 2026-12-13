@@ -20,7 +20,7 @@ export const routes: Routes = [
     path: '',
     title: 'Overview · Policy Desk',
     canActivate: [authGuard],
-    loadComponent: () => import('./pages/dashboard/dashboard.component').then((m) => m.DashboardComponent),
+    loadChildren: () => import('./pages/dashboard/dashboard.routes').then((m) => m.DASHBOARD_ROUTES),
   },
   {
     path: 'policies',

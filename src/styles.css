@@ -3,7 +3,7 @@
   --accent: #2463eb; --accent-dark: #1d4ed8; --danger: #b42318;
   --serif: Georgia, 'Times New Roman', serif;
   --sans: Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
-  --active: #067647; --pending: #b54708; --expired: #475467; --cancelled: #b42318;
+  --active: #067647; --due: #b54708; --lapsed: #475467; --renewed: #175cd3;
   --shadow: 0 1px 2px rgba(16,24,40,.03), 0 4px 14px rgba(16,24,40,.04);
 }
 * { box-sizing: border-box; }
@@ -20,6 +20,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .btn:disabled { opacity:.5; cursor:not-allowed; }
 .panel { background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:1.25rem; box-shadow:var(--shadow); }
 .badge { display:inline-flex; align-items:center; justify-content:center; padding:.18rem .55rem; border-radius:99px; font-size:.75rem; font-weight:700; line-height:1.4; }
-.badge.Active { color:#067647; background:#ecfdf3; } .badge.Pending { color:#b54708; background:#fffaeb; }
-.badge.Expired { color:#475467; background:#f2f4f7; } .badge.Cancelled { color:#b42318; background:#fef3f2; }
+.badge.Active { color:#067647; background:#ecfdf3; } .badge.Due { color:#b54708; background:#fffaeb; }
+.badge.Lapsed { color:#475467; background:#f2f4f7; } .badge.Renewed { color:#175cd3; background:#eff4ff; }
 @media (prefers-reduced-motion: no-preference) { .btn, a, tr { transition: background .15s, border-color .15s, color .15s; } }
