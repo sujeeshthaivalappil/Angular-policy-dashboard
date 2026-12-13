@@ -1,0 +1,1 @@
+import{a as o,b as t}from"./chunk-FPJRPECH.js";import"./chunk-2O4UQSO6.js";var p=[{path:"",providers:[t(o())],loadComponent:()=>import("./chunk-UE7FU7ZK.js").then(e=>e.DashboardComponent)}];export{p as DASHBOARD_ROUTES};
